@@ -1,0 +1,23 @@
+# Local environments and generated caches
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.py[cod]
+
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+
+# Editor and operating-system files
+.vscode/
+.DS_Store
+
+# Local backups and packaged copies
+backup*/
+*.backup
+*.bak
+*.old
+*.zip

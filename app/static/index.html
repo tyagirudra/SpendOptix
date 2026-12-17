@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpendOptix · Inventory Explorer</title><link rel="stylesheet" href="/static/style.css"></head><body><div class="shell"><aside class="sidebar"><div class="brand"><span class="mark">S</span><div><b>SpendOptix</b><small>INVENTORY INTELLIGENCE</small></div></div><div class="nav active">▦ &nbsp; Discover inventory</div><div class="nav muted">☆ &nbsp; Shortlist <span class="soon">SOON</span></div><div class="side-bottom"><div class="live-dot"></div> India inventory dataset<br><small>Loading source records…</small></div></aside><main><header><div><div class="eyebrow">MEDIA PLANNING / INVENTORY</div><h1>Discover inventory</h1><p>Review supplied inventory records with explicit evidence and quality limitations.</p></div><div class="header-right"><span class="status"><i></i> DATA EVIDENCE: INSUFFICIENT</span><a class="export" href="/api/export">↓ Export CSV</a></div></header><section class="stats"><div class="stat"><span>Matching source records</span><strong id="count">—</strong><small>Across available inventory</small></div><div class="stat"><span>Average CPM (eligible only)</span><strong id="avg">—</strong><small>No supported price unless eligibility and CPM are evidenced</small></div><div class="stat"><span>Verified combined reach</span><strong id="reach">—</strong><small>No audience totals without verified metrics and overlap evidence</small></div><div class="stat"><span>Inventory records</span><strong>—</strong><small>Source rows and candidate entities load from inventory data</small></div></section>
+<section class="ai-planner">
+<div class="ai-heading"><div><span class="ai-kicker">SPENDOPTIX INTELLIGENCE</span><h2>AI Campaign Planner</h2><p>Describe your campaign and get suggested inventory filters.</p></div><span class="ai-mode" id="ai-mode">CHECKING AI PROVIDER</span></div>
+<textarea id="ai-brief" placeholder="Example: Reach women aged 25–34 in metros, Hindi and English, on premium video, under ₹250 CPM."></textarea>
+<div class="ai-actions"><button id="ai-parse" class="apply">Interpret campaign brief</button><span id="ai-status">Suggestions require your approval.</span></div>
+<div id="ai-output" hidden></div>
+<div class="budget-planner">
+    <div class="budget-heading">
+        <div>
+            <h3>Campaign budget planner</h3>
+            <p>Estimate spend and impressions using your reviewed campaign filters.</p>
+        </div>
+    </div>
+    <div class="budget-controls">
+        <label for="campaign-budget">Campaign budget (₹)</label>
+        <input id="campaign-budget" type="number" min="1"
+               max="10000000000" step="1000" value="50000">
+        <button id="budget-plan" class="apply">Generate campaign plan</button>
+    </div>
+    <p id="budget-plan-status" class="budget-status">
+        Review your campaign filters before generating a plan.
+    </p>
+    <div id="budget-plan-output" hidden></div>
+</div>
+
+</section>
+<section class="workspace">
+<div class="filters"><div class="filter-head"><div><b>Filters</b><small>Combine filters to refine your plan</small></div><button class="text-btn" id="clear">Clear all</button></div><div id="filter-groups"></div><div class="filter-actions"><button class="apply" id="apply">Apply filters <span>→</span></button><small id="filter-state">Showing all inventory</small></div></div>
+<div class="results">
+<div class="result-head"><div><h2>Available properties</h2><p id="summary">Loading inventory…</p></div><label class="sort">Sort by <select id="sort"><option value="reach">Verified reach ↓</option><option value="cpm">CPM ↑</option><option value="floor">Floor CPM ↑</option><option value="users">Supplied count (not MAU) ↓</option></select></label></div>
+<div class="chips" id="chips"></div>
+<section class="zero-eligible" id="zero-eligible" hidden><div><b>No planning-eligible records match this search</b><p id="zero-eligible-message"></p></div><button class="view explore-action" id="explore-candidates-inline">Explore unverified source records</button></section>
+<section class="candidate-banner" id="candidate-banner" hidden>
+<div class="candidate-notice"><b>Exploratory candidate inventory · Not a confirmed campaign match</b><p id="candidate-warning"></p><p id="candidate-count-explanation"></p></div>
+<div class="candidate-controls">
+<label>Sort by <select id="candidate-sort"><option value="property_name">Property name</option><option value="inventory_type">Inventory type</option><option value="supplied_cpm">Supplied CPM</option><option value="estimated_floor_cpm">Estimated floor CPM</option><option value="exploratory_relevance">Exploratory relevance</option></select></label>
+<label>Order <select id="candidate-sort-direction"><option value="asc">Ascending</option><option value="desc">Descending</option></select></label>
+<button class="view" id="return-verified">Return to campaign-filtered results</button>
+</div>
+</section>
+<div class="table-wrap"><table id="inventory-table"><thead><tr id="inventory-head"><th>PROPERTY</th><th>TYPE</th><th>MEDIA</th><th>LANGUAGES</th><th>CPM</th><th>FLOOR</th><th>SUPPLIED COUNT</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="empty" id="empty" hidden><div class="empty-icon">⌕</div><b>No matching properties</b><p>Try removing a language, audience or floor CPM constraint.</p><button class="view explore-action" id="explore-candidates">Explore unverified source records</button><button class="text-btn" id="loosen">Clear audience filters</button></div>
+<div class="table-foot"><span id="foot-count"></span><span>Reach estimates are modeled, not audited.</span></div>
+</div>
+</section><footer>SpendOptix Inventory Explorer <span>Audience reach uses independent-share estimates · See methodology in each property</span></footer></main></div><div class="overlay" id="overlay"><div class="drawer"><button class="close" id="close">×</button><div id="detail"></div></div></div><script src="/static/app.js"></script></body></html>
+
