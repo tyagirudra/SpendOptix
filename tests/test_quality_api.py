@@ -258,6 +258,62 @@ def test_zero_match_reasons_do_not_relax_requested_filters():
                for reason in payload["no_match_explanation"])
 
 
+def test_zero_results_summary_counts_gaps_and_preserves_requested_filters():
+    params = [
+        ("gender", "Female"),
+        ("age", "25-34"),
+        ("geography", "Top 8 metros"),
+        ("languages", "Hindi"),
+        ("video_quality_tier", "Premium"),
+    ]
+
+    payload = client.get("/api/inventory", params=params).json()
+    summary = payload["zero_results"]
+    gaps = {gap["field"]: gap for gap in summary["evidence_gaps"]}
+
+    assert payload["count"] == 0
+    assert summary["source_records_evaluated"] == 30
+    assert summary["matching_source_records"] == 0
+    assert summary["planning_eligible_matches"] == 0
+    assert summary["records_excluded_from_planning"] == 0
+    assert summary["records_not_planning_eligible_in_source"] == 30
+    assert summary["records_with_missing_filter_evidence"] == 30
+    assert summary["filters_used"] == {
+        "gender": ["Female"],
+        "age": ["25-34"],
+        "geography": ["Top 8 metros"],
+        "languages": ["Hindi"],
+        "video_quality_tier": ["Premium"],
+    }
+    assert {"gender", "age", "video_quality_tier"}.issubset(gaps)
+    assert {"advertising_eligibility", "cpm_quality_status"}.issubset(gaps)
+    assert any(
+        "CPM pricing status" in reason
+        for item in summary["exclusion_diagnostics"]
+        for reason in item["reasons"]
+    )
+    assert all(
+        0 <= gap["missing_evidence_record_count"] <= 30
+        for gap in gaps.values()
+    )
+    assert "overlap" in summary["counts_note"].lower()
+
+
+def test_zero_results_separates_supplied_cpm_mismatch_from_quote_evidence():
+    summary = client.get(
+        "/api/inventory",
+        params={"cpm_max": 80},
+    ).json()["zero_results"]
+    gaps = {gap["field"]: gap for gap in summary["evidence_gaps"]}
+
+    assert summary["records_with_known_filter_mismatch"] > 0
+    assert "cpm_quality_status" in gaps
+    assert gaps["cpm_quality_status"]["missing_evidence_record_count"] == summary[
+        "matching_source_records"
+    ]
+    assert "not verified" in summary["counts_note"].lower()
+
+
 def test_supported_numeric_sort_keys_do_not_fail():
     for sort in (
         "reach", "cpm", "floor", "users", "male", "female",

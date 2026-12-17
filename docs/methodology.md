@@ -118,3 +118,53 @@ supported.
   confirmation.
 - Replacing Unknown fields requires documented evidence and a source/as-of
   date; this implementation intentionally does not fabricate alternatives.
+
+## Synthetic demo dataset
+`data/demo/inventory.json` contains six fictional records. It is not created by
+the real CSV transformation and is loaded only by `/api/demo/*` routes. Every
+audience count and segment, CPM, floor CPM, platform, environment, category,
+language, premium tier, and advertising-eligibility value is a synthetic
+assumption. The demo loader marks these values as `Synthetic assumption` and
+rejects malformed or duplicate IDs.
+
+The demo demonstrates how filter, interpretation, export, and allocation
+workflows behave; it does not simulate market data. A demo allocation uses an
+equal budget split and computes illustrative impressions as allocated budget
+divided by the synthetic CPM, multiplied by 1,000. It does not report combined
+or unique reach. Audience estimates are shown per record only because audience
+overlap is unknown. Every demo CSV row includes the demo label and limitations.
+
+The demo and real paths have distinct inventory, analyze, plan, options, and
+export endpoints. The demo is not merged into `/api/health`, `/api/inventory`,
+`/api/candidates`, `/api/ai/plan`, or `/api/export`. Demo eligibility is a
+workflow-only assumption and never changes the real `is_planning_eligible`
+rule.
+
+## Zero-results evidence summary
+Real inventory responses include a summary of source records evaluated,
+records matching all supplied filters, planning-eligible matches, and records
+excluded from planning. The response separately counts known mismatches
+against supplied source values and records with missing or unverified evidence
+for selected filters.
+
+For example, a supplied CPM number can be compared numerically with a requested
+cap, but that comparison does not verify the price. A taxonomy label can be
+present in the source while the taxonomy itself remains unverified. Such cases
+are described as evidence gaps, not verified campaign matches. Counts can
+overlap across different fields; the response says so and returns the original
+filters unchanged.
+
+Evidence-gap entries identify what is missing and what kind of evidence would
+help resolve it. Core planning gaps also call out unsupported CPM and
+unverified advertising eligibility. Audience measurement is identified as
+necessary to report reach, not as a requirement for a CPM-only allocation.
+Record-level diagnostics are included for explicit review; they do not
+automatically relax filters or make a record eligible.
+
+## Browser-local shortlist
+The shortlist uses localStorage in the user's browser. Stable source-record IDs
+prevent repeated additions, and `real:` and `demo:` keys keep fictional demo
+records distinct from real source rows. Saved entries are snapshots for later
+review and do not change filters, planning eligibility, API data, or exports.
+The interface surfaces storage or invalid-data errors rather than silently
+discarding them. Clearing browser storage removes the shortlist.

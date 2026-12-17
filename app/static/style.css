@@ -101,3 +101,57 @@
 .candidate-limitations ul{padding-left:17px;margin:6px 0 0}
 .candidate-limitations li{font-size:10px;line-height:1.5;margin:5px 0}
 @media(max-width:760px){.candidate-controls{width:100%;align-items:stretch}.candidate-controls label,.candidate-controls select,.candidate-controls button{width:100%}}
+
+.nav{width:100%;border:0;background:transparent;text-align:left;font:inherit;cursor:pointer}
+.nav:focus-visible,.mode-button:focus-visible,.view:focus-visible,.apply:focus-visible{outline:3px solid #8bb3ff;outline-offset:2px}
+.shortlist-count{float:right;min-width:18px;text-align:center;border-radius:10px;background:#344a6d;color:#fff;padding:1px 5px;font-size:9px}
+.mode-switch{display:flex;gap:3px;background:#edf1f7;border:1px solid #dfe5ee;border-radius:8px;padding:3px}
+.mode-button{border:0;border-radius:6px;background:transparent;color:#536176;padding:7px 9px;font:600 10px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.mode-button.active{background:#fff;color:#2457bd;box-shadow:0 1px 3px #162b4c20}
+.demo-banner{background:#eef4ff;border:1px solid #cbdcff;border-left:4px solid #2563eb;border-radius:8px;color:#234679;padding:12px 14px;margin:10px 0 14px}
+.demo-banner[hidden],.shortlist-controls[hidden]{display:none}
+.demo-banner b{font-size:11px;letter-spacing:.3px}
+.demo-banner p{font-size:10px;line-height:1.55;margin:5px 0 0}
+.demo-dot{background:#5b8def}
+.demo-badge{display:inline-block;margin-left:6px;background:#eaf1ff;border:1px solid #cbdcff;color:#31548a;border-radius:4px;padding:3px 5px;font-size:8px}
+.demo-inline-warning{padding:9px 11px;background:#eef4ff;border-left:3px solid #2563eb;color:#31548a;font-size:10px;line-height:1.55}
+.demo-sort-controls{display:flex;align-items:end;gap:8px}
+.demo-sort-controls[hidden],.empty .explore-action[hidden],.empty #loosen[hidden]{display:none!important}
+.demo-sort-controls label{display:flex;flex-direction:column;gap:4px;color:#718096;font-size:9px}
+.demo-sort-controls select{border:1px solid var(--line);padding:7px;border-radius:6px;color:#344054;background:#fff;font:11px 'DM Sans'}
+.zero-eligible{align-items:flex-start}
+.zero-copy{min-width:0;flex:1}
+.zero-result-summary{font-weight:600;line-height:1.6!important}
+#zero-result-details{margin-top:9px}
+#zero-result-details>summary,.property-diagnostics summary{cursor:pointer;font-size:10px;font-weight:700}
+#zero-result-gaps{padding-left:18px;margin:8px 0}
+#zero-result-gaps li{font-size:10px;line-height:1.6;margin:6px 0}
+#zero-counts-note{font-size:9px;line-height:1.5;color:#745a22}
+.zero-actions{display:flex;flex-direction:column;gap:6px;max-width:230px}
+.zero-actions button{white-space:normal;line-height:1.4}
+.shortlist-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#f5f8fc;border:1px solid var(--line);border-radius:8px;padding:11px;margin:8px 0 12px}
+.shortlist-controls b{font-size:11px}
+.shortlist-controls p{margin:4px 0 0;color:var(--muted);font-size:9px;line-height:1.5}
+.shortlist-controls>div:last-child{display:flex;gap:6px}
+.shortlist-notice{margin:8px 0;padding:9px 11px;background:#fff2e8;border:1px solid #f1cbb0;border-radius:6px;color:#7b421f;font-size:10px;line-height:1.5}
+.shortlist-notice[hidden]{display:none}
+.shortlist-toggle{min-width:96px;white-space:normal;line-height:1.35}
+#inventory-table.demo-inventory{min-width:1050px}
+#inventory-table.demo-inventory th:nth-child(7){min-width:165px;white-space:normal}
+#inventory-table td{vertical-align:middle}
+body.shortlist-open .ai-planner,body.shortlist-open .stats,body.shortlist-open .mode-switch,body.shortlist-open #export-inventory{display:none}
+body.shortlist-open .workspace{grid-template-columns:minmax(0,1fr)}
+body.shortlist-open .filters{display:none}
+@media(max-width:760px){
+    .sidebar{flex-direction:row;align-items:center;gap:6px;flex-wrap:wrap}
+    .sidebar .nav{display:block;width:auto;margin:0;padding:8px;font-size:10px}
+    .sidebar .side-bottom{display:none}
+    .brand{margin:0 auto 0 0}
+    .header-right{align-items:center;gap:8px;flex-wrap:wrap}
+    .mode-button{padding:7px 6px}
+    .zero-actions,.zero-actions button{width:100%;max-width:none}
+    .shortlist-controls{align-items:stretch;flex-direction:column}
+    .shortlist-controls>div:last-child{justify-content:flex-start}
+    .demo-sort-controls{width:100%;align-items:stretch;flex-direction:column}
+    .demo-sort-controls label,.demo-sort-controls select{width:100%}
+}

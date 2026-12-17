@@ -1,124 +1,175 @@
-﻿# SpendOptix - Inventory Explorer
+# SpendOptix
 
-A runnable inventory discovery prototype for Indian OTT, CTV and Web advertising inventory.
+SpendOptix is a FastAPI inventory explorer and campaign-planning prototype for
+Indian digital advertising. It separates evidence-backed planning decisions
+from exploratory records and an isolated fictional demo workflow.
 
-## Requirements and installation
-Python 3.10 or newer.
+## What the project demonstrates
 
-    python -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
+- Filter inventory by environment, format, geography, language, audience
+  segment, quality, eligibility, and supplied or estimated CPM.
+- Inspect source records, provenance, data-quality limitations, and why filters
+  return no results.
+- See source-record counts separately from candidate canonical-entity counts.
+- Explore unverified source records without treating them as confirmed campaign
+  matches or changing planning eligibility.
+- Switch to a separate synthetic demo dataset to demonstrate brief
+  interpretation, filtering, budget planning, and labeled CSV export.
+- Keep a browser-local shortlist of real or demo records.
+- Interpret campaign briefs with Gemini when configured, or the deterministic
+  local parser otherwise. Suggestions must be reviewed before they are applied.
 
-On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`.
+## Evidence and data-integrity safeguards
+
+The supplied source file, `data/raw/inventory.csv`, contains 30 records and
+four columns: property name, type, CPM, and `monthly_users`. The existing
+transformation groups those into 26 candidate entities. Neither a source CPM
+nor a source label is treated as independently verified.
+
+All 30 real source rows remain separate and auditable. The app does not infer
+audience demographics, geography, language targeting, premium classification,
+advertising eligibility, or unique reach. Audience overlap is unmeasured.
+Planning eligibility continues to require the existing eligibility flag,
+Eligible/Conditional advertising status, and a positive Verified/Estimated
+CPM. The synthetic demo dataset is served by separate APIs and is never added
+to real inventory counts, exports, or planning results.
+
+See [docs/methodology.md](docs/methodology.md) for field definitions, data
+limitations, scoring, demo assumptions, and the zero-results evidence model.
 
 ## Architecture
-- `app/main.py` serves the FastAPI endpoints and the static application.
-- `app/data.py` prepares the derived inventory records from the supplied CSV.
-- `app/ai.py` contains the optional Gemini provider and deterministic local
-  brief parser.
-- `app/static/` contains the HTML, CSS, and JavaScript interface.
-- `tests/` contains API, data-quality, planning, and AI-parser regression tests.
 
-## Run the application
-Build the processed inventory and start FastAPI:
+- `app/main.py` defines the FastAPI application and real, exploratory, demo,
+  AI, and export APIs.
+- `app/data.py` transforms the supplied real CSV into
+  `data/processed/inventory.json`.
+- `app/demo_data.py` validates and labels the separate fictional demo records
+  in `data/demo/inventory.json`.
+- `app/ai.py` contains Gemini integration, the deterministic local parser, and
+  filter validation.
+- `app/static/` contains the existing HTML/CSS/JavaScript interface and the
+  localStorage shortlist helper.
+- `tests/` contains API, data-integrity, AI/planning, and shortlist tests.
 
-    python -m app.data
-    python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+## Requirements and local setup
 
-Open http://localhost:8000. `run.sh` and `run.ps1` are also provided.
+Python 3.10 or newer is required. Node.js is only needed to run the focused
+shortlist JavaScript tests.
 
-## Configure Gemini
-Copy `.env.example` to `.env`, then set `GEMINI_API_KEY` in `.env` using a key
-from [Google AI Studio](https://aistudio.google.com/apikey). Keep `.env`
-private; it is excluded from Git and must not be shared. The template sets
-`GEMINI_MODEL=gemini-3.5-flash-lite`; if `GEMINI_MODEL` is omitted, the code
-defaults to `gemini-2.5-flash`. Without a configured key, campaign briefs use
-the deterministic local parser. The active provider is shown in the app and at
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m app.data
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Open <http://localhost:8000>. On Windows PowerShell, activate the environment
+with `.\.venv\Scripts\Activate.ps1`. `run.sh` and `run.ps1` are also provided.
+
+## Gemini configuration
+
+Copy `.env.example` to `.env`, then set `GEMINI_API_KEY` using a key from
+[Google AI Studio](https://aistudio.google.com/apikey). Keep `.env` private; it
+is excluded from Git and Docker build context. Set `SPENDOPTIX_AI_PROVIDER` to
+`gemini` and `GEMINI_MODEL` to a model available to your Google AI Studio
+account. Without a configured key, use `SPENDOPTIX_AI_PROVIDER=mock` for the
+deterministic local parser. The active provider is shown in the app and at
 `/api/ai/status`.
 
-## AI use and review
-When Gemini is configured, the campaign brief is sent to Google's Gemini API
-for interpretation. The result is a proposed set of filters; it is not applied
-until the user reviews and accepts it. The local parser remains available
-without Gemini. AI-assisted development tools were used while preparing this
-submission, but inventory values and evidence classifications remain grounded
-in the supplied source data and are not generated by the model.
+When Gemini is selected, the campaign brief is sent to Google's Gemini API for
+interpretation; the synthetic demo records themselves are not sent to Gemini.
+The response is a filter proposal and is not applied until the user reviews
+and accepts it. Never put API keys in frontend code, source control, or a ZIP.
 
-## Data model and current findings
-The source file `data/raw/inventory.csv` contains 30 rows (10 OTT, 10 CTV, and
-10 Web) with only four columns: property name, type, CPM, and `monthly_users`.
-It provides no publisher audience source, metric definition, geography, date,
-audience segments, taxonomy evidence, advertising-eligibility evidence, or
-pricing basis.
+## Synthetic demo workflow
 
-All 30 rows are retained and auditable by source row ID. The current
-name-token-based candidate grouping yields 26 canonical entities. Four pairs
-(JioHotstar, ZEE5, JioTV+, and Aaj Tak) are marked **Potential overlap**, not
-confirmed duplicates. They remain separate source rows and their audiences
-are never added together.
+Select **Synthetic demo** or choose **Load synthetic demo sample**. The sample
+brief is:
 
-`monthly_users` is preserved as supplied but labeled **Unknown metric** and
-**Unverified**; it is not India MAU or planning reach. Gender, age, income, and
-metro distributions are unavailable, not modeled. Detailed taxonomy and
-advertising eligibility are Unverified. No source row is currently
-planning-eligible, so the app does not allocate budgets or show an average CPM
-or combined reach from these records. Five video rows are Candidate, 25 are
-Unverified, and none is verified Premium.
+> Reach women aged 25–34 in metro cities across India, using Hindi and English
+> premium video inventory, with a maximum CPM of ₹250. Prioritize OTT and CTV
+> environments.
 
-The exact evaluator brief is supported by the parser:
+Review the proposed filters, apply them explicitly, and then inspect the
+fictional records or generate a demo-only budget scenario. Every demo row,
+audience segment, price, quality tier, and eligibility value is a synthetic
+assumption. The interface and CSV label this clearly. Demo audience values are
+shown only per record; unique reach is never summed because overlap is
+unmeasured.
 
-> Reach women 25–34 in metros, Hindi and English, on premium video, under ₹250 CPM.
+The real inventory and exploratory candidate endpoints are unchanged by demo
+requests. Switching between real and demo modes preserves each mode's filter
+state. The shortlist is stored only in the current browser's localStorage and
+is not sent to the server.
 
-The app preserves the requested filters, reports zero verified Premium and
-zero planning-eligible records, and provides per-record exclusion diagnostics.
-It never relaxes filters automatically or substitutes Candidate inventory.
-When no planning-eligible inventory is available, users can explicitly open a
-separate exploratory view of all supplied records. It labels each record
-Unverified, shows evidence limitations, and keeps the campaign filters and
-planning eligibility unchanged.
+## API overview
 
-## Data quality scoring and limitations
-The property score is a transparent 100-point evidence score. Its components
-and weights are: audience metric reliability (20), audience source quality
-(15), geography (10), taxonomy (15), pricing (15), advertising eligibility
-(10), freshness (5), and entity/overlap risk (10). A field without evidence
-earns no points; the supplied CPM value earns 2 pricing points for being
-present, not for being verified. Current rows score 2/100, labeled
-**Insufficient evidence**. The score is not a guarantee of accuracy.
+Real inventory and planning:
 
-Eight records share an exact ₹70 CPM and are flagged as a suspicious repeated
-cluster; no CPM values are changed. Other repeated CPMs are noted in each
-record’s quality flags. Floor CPM is a retained legacy estimate, not a quoted
-publisher floor. Existing video-quality references are labeled Candidate and
-were not independently revalidated in this pass.
+- `GET /api/health`
+- `GET /api/options`
+- `GET /api/inventory`
+- `GET /api/candidates` — separate exploratory source records
+- `GET /api/inventory/{item_id}`
+- `GET /api/export`
+- `POST /api/ai/parse`
+- `POST /api/ai/analyze`
+- `POST /api/ai/plan`
+- `GET /api/ai/status`
 
-See [docs/methodology.md](docs/methodology.md) for field definitions, score
-rules, overlap handling, and detailed limitations.
+Isolated synthetic demo:
 
-## Features
-- Multi-select filters with OR within a dimension and AND across dimensions.
-- CPM and modeled floor CPM filters.
-- Separate source-row and planning-eligible counts.
-- Inventory-quality, pricing-quality, eligibility, and data-confidence filters.
-- Separate exploratory source-record view when no planning-eligible results exist.
-- Exploratory relevance labels, evidence-status details, and numeric sorting.
-- Source-record versus candidate-entity counts with an overlap warning.
-- Property detail drawer with source fields, quality flags, and provenance.
-- CSV export retains source IDs, classifications, quality scores, and provenance.
-- Gemini/mock campaign brief parsing and transparent budget planning.
+- `GET /api/demo/options`
+- `GET /api/demo/inventory`
+- `POST /api/demo/analyze`
+- `POST /api/demo/plan`
+- `GET /api/demo/export`
 
-## API
-- `/api/health`
-- `/api/options`
-- `/api/inventory`
-- `/api/candidates` (exploratory only; never planning recommendations)
-- `/api/inventory/{item_id}`
-- `/api/export`
-- `/api/ai/parse`
-- `/api/ai/analyze`
-- `/api/ai/plan`
-- `/api/ai/status`
+Zero-results responses include exact-match, planning-eligibility, known
+source-value mismatch, and missing-evidence counts. A record can contribute to
+more than one evidence-gap count. Those counts never alter filters or
+eligibility.
 
-## Run tests
+## Tests and checks
 
-    python -m pytest -q
+```bash
+python -m pytest -q
+node --test tests/test_shortlist_store.cjs
+node --check app/static/app.js
+```
+
+## GitHub and Render deployment
+
+The project repository is <https://github.com/tyagirudra/SpendOptix>. After
+reviewing the local changes and confirming `.env` is not staged, push from the
+project directory:
+
+```bash
+git status --short
+git add README.md docs/methodology.md Dockerfile .dockerignore \
+  app/main.py app/demo_data.py app/static/app.js app/static/index.html \
+  app/static/style.css app/static/shortlist_store.js data/demo/inventory.json \
+  tests/test_demo.py tests/test_quality_api.py tests/test_shortlist_store.cjs
+git commit -m "Add isolated demo planning and shortlist"
+git push origin main
+```
+
+Render can redeploy the connected GitHub branch automatically after the push.
+For a new native Python web service, connect the repository and configure:
+
+- **Build command:** `pip install -r requirements.txt && python -m app.data`
+- **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Health check path:** `/api/health`
+- **Environment:** `SPENDOPTIX_AI_PROVIDER=gemini`, `GEMINI_API_KEY` as a
+  Render secret, and `GEMINI_MODEL` set to an available model. Use
+  `SPENDOPTIX_AI_PROVIDER=mock` if Gemini is not configured.
+
+Render provides `PORT`; do not hardcode it in the start command. After deploy,
+check `/api/health`, `/api/demo/inventory`, and the dashboard. The existing
+service URL supplied for this project is
+<https://spendoptix.onrender.com/>.
+
+For Docker, `.dockerignore` excludes local credentials, virtual environments,
+build artifacts, and archives. Build with `docker build -t spendoptix .`; run
+locally with `docker run --rm -p 8000:8000 --env-file .env spendoptix`.

@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from .data import build, OUT
+from .demo_data import DEMO_LABEL, DEMO_LIMITATIONS, demo_records
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -199,10 +200,27 @@ def property_diagnostics(filters: dict[str, Any]) -> list[dict[str, Any]]:
                     f"{', '.join(map(str, values))}."
                 )
 
-        reasons.append(
-            "Advertising eligibility is unverified; this record is not "
-            "planning-eligible."
-        )
+        advertising_status = record.get("advertising_eligibility", "Unknown")
+        if advertising_status not in ("Eligible", "Conditional"):
+            reasons.append(
+                f"Advertising eligibility is {advertising_status}; this "
+                "record is not planning-eligible."
+            )
+        pricing_status = record.get("cpm_quality_status", "Unknown")
+        if (
+            pricing_status not in ("Verified", "Estimated")
+            or record.get("cpm_inr") is None
+            or record.get("cpm_inr") <= 0
+        ):
+            reasons.append(
+                f"CPM pricing status is {pricing_status}; the supplied amount "
+                "is not supported for planning."
+            )
+        if not record.get("audience_data_available"):
+            reasons.append(
+                "Measured audience data is unavailable; the supplied count "
+                "cannot be reported as reach."
+            )
         diagnostics.append({
             "id": record["id"],
             "source_record_id": record["source_record_id"],
@@ -252,6 +270,311 @@ def no_match_explanation(filters: dict[str, Any]) -> list[str]:
             "No filter has been relaxed automatically."
         )
     return reasons
+
+
+EVIDENCE_GAP_DETAILS = {
+    "platform": (
+        "Platform taxonomy is absent or unverified.",
+        "A dated, source-supported platform taxonomy.",
+    ),
+    "media_type": (
+        "Media-format taxonomy is absent or unverified.",
+        "Source evidence for the requested ad format.",
+    ),
+    "environment": (
+        "Inventory environment labels are absent or unverified.",
+        "Source-supported OTT, CTV, app, or web placement taxonomy.",
+    ),
+    "geography": (
+        "Geography is absent or unverified.",
+        "A dated audience or inventory geography definition.",
+    ),
+    "categories": (
+        "Content-category taxonomy is absent or unverified.",
+        "Source-supported content classification.",
+    ),
+    "languages": (
+        "Language data is absent or unverified.",
+        "Source-supported language availability.",
+    ),
+    "affinity": (
+        "Audience affinity data is absent or unverified.",
+        "Measured, dated audience-affinity data.",
+    ),
+    "gender": (
+        "Audience gender distributions are unavailable or unverified.",
+        "Measured, dated audience distributions for the selected segment.",
+    ),
+    "age": (
+        "Audience age distributions are unavailable or unverified.",
+        "Measured, dated audience distributions for the selected segment.",
+    ),
+    "income": (
+        "Audience income distributions are unavailable or unverified.",
+        "Measured, dated audience distributions for the selected segment.",
+    ),
+    "video_quality_tier": (
+        "Premium classification is not established by the available evidence.",
+        "Placement-level evidence supporting the requested quality tier.",
+    ),
+    "cpm_quality_status": (
+        "CPM pricing evidence is not verified or supported.",
+        "A current, dated publisher quote with gross/net basis.",
+    ),
+    "advertising_eligibility": (
+        "Advertising eligibility is absent or unverified.",
+        "Current property-specific availability and suitability confirmation.",
+    ),
+    "data_confidence": (
+        "The requested data-confidence classification cannot be substantiated.",
+        "Documented source and methodology for the requested confidence level.",
+    ),
+    "cpm_min": (
+        "A supplied CPM value is not a verified quote.",
+        "A current publisher quote and its gross/net basis.",
+    ),
+    "cpm_max": (
+        "A supplied CPM value is not a verified quote.",
+        "A current publisher quote and its gross/net basis.",
+    ),
+    "floor_min": (
+        "The supplied floor CPM is estimated, not publisher-confirmed.",
+        "A current publisher-confirmed floor and its buying conditions.",
+    ),
+    "floor_max": (
+        "The supplied floor CPM is estimated, not publisher-confirmed.",
+        "A current publisher-confirmed floor and its buying conditions.",
+    ),
+}
+
+
+def filter_evidence_state(
+    record: dict[str, Any], field: str, selected: Any
+) -> str:
+    values = as_list(selected)
+    if not values:
+        return "match"
+
+    if field in ("gender", "age", "income"):
+        distribution = record.get(field)
+        if (
+            not record.get("audience_data_available")
+            or not isinstance(distribution, dict)
+        ):
+            return "unknown"
+        if field == "age":
+            values = [canonical_age(value) for value in values]
+        return (
+            "match"
+            if any(distribution.get(value, 0) > 0 for value in values)
+            else "mismatch"
+        )
+
+    if field in ("cpm_min", "cpm_max", "floor_min", "floor_max"):
+        amount = record.get(
+            "cpm_inr" if field.startswith("cpm_") else "floor_cpm_inr"
+        )
+        if amount is None:
+            return "unknown"
+        bound = float(values[0])
+        mismatches = (
+            amount < bound if field.endswith("_min") else amount > bound
+        )
+        return "mismatch" if mismatches else "match"
+
+    if field in (
+        "platform", "media_type", "environment", "geography",
+        "categories", "languages",
+    ):
+        if record.get("taxonomy_status") != "Verified":
+            return "unknown"
+        available = record.get(field) or []
+        if not available or "Unknown" in available:
+            return "unknown"
+        return (
+            "match" if set(values).intersection(available) else "mismatch"
+        )
+
+    if field == "affinity":
+        available = record.get("affinities") or []
+        if not available:
+            return "unknown"
+        return (
+            "match" if set(values).intersection(available) else "mismatch"
+        )
+
+    if field in ("video_quality_tier", "inventory_quality_tier"):
+        if record.get("video_quality_tier") != "Premium":
+            return "unknown"
+        return (
+            "match"
+            if record.get("video_quality_tier") in values
+            else "mismatch"
+        )
+
+    if field == "advertising_eligibility":
+        if record.get("advertising_eligibility") == "Unverified":
+            return "unknown"
+        return (
+            "match"
+            if record.get("advertising_eligibility") in values
+            else "mismatch"
+        )
+
+    if field == "cpm_quality_status":
+        if record.get("cpm_quality_status") == "Unverified":
+            return "unknown"
+        return (
+            "match" if record.get("cpm_quality_status") in values
+            else "mismatch"
+        )
+
+    if field == "data_confidence":
+        if not record.get("data_quality_label"):
+            return "unknown"
+        return (
+            "match" if record.get("data_quality_label") in values
+            else "mismatch"
+        )
+
+    return (
+        "match" if matches_record(record, {field: values}) else "mismatch"
+    )
+
+
+def zero_results_summary(
+    all_rows: list[dict[str, Any]],
+    matching_rows: list[dict[str, Any]],
+    eligible_rows: list[dict[str, Any]],
+    filters: dict[str, Any],
+) -> dict[str, Any]:
+    missing_ids = set()
+    mismatch_ids = set()
+    evidence_gaps = []
+
+    for field, selected in filters.items():
+        states = [
+            (row, filter_evidence_state(row, field, selected))
+            for row in all_rows
+        ]
+        missing_rows = [row for row, state in states if state == "unknown"]
+        missing_ids.update(row["source_record_id"] for row in missing_rows)
+        mismatch_ids.update(
+            row["source_record_id"]
+            for row, state in states if state == "mismatch"
+        )
+        if missing_rows:
+            explanation, unlocks = EVIDENCE_GAP_DETAILS.get(
+                field,
+                (
+                    "Required evidence for this filter is unavailable.",
+                    "Source-supported evidence for the selected value.",
+                ),
+            )
+            evidence_gaps.append({
+                "field": field,
+                "label": field.replace("_", " ").title(),
+                "missing_evidence_record_count": len(missing_rows),
+                "scope": "all_source_records",
+                "explanation": explanation,
+                "evidence_needed": unlocks,
+            })
+
+    core_rows = matching_rows or all_rows
+    if not eligible_rows:
+        existing_gap_fields = {
+            gap["field"] for gap in evidence_gaps
+        }
+        advertising_gaps = [
+            row for row in core_rows
+            if row.get("advertising_eligibility")
+            not in ("Eligible", "Conditional")
+        ]
+        if advertising_gaps and "advertising_eligibility" not in existing_gap_fields:
+            evidence_gaps.append({
+                "field": "advertising_eligibility",
+                "label": "Advertising eligibility",
+                "missing_evidence_record_count": len(advertising_gaps),
+                "scope": (
+                    "matching_source_records" if matching_rows
+                    else "all_source_records"
+                ),
+                "explanation": (
+                    "No current property-specific advertising eligibility "
+                    "evidence supports planning."
+                ),
+                "evidence_needed": EVIDENCE_GAP_DETAILS[
+                    "advertising_eligibility"
+                ][1],
+            })
+        pricing_gaps = [
+            row for row in core_rows
+            if row.get("cpm_quality_status") not in ("Verified", "Estimated")
+            or row.get("cpm_inr") is None
+            or row.get("cpm_inr") <= 0
+        ]
+        if pricing_gaps and "cpm_quality_status" not in existing_gap_fields:
+            evidence_gaps.append({
+                "field": "cpm_quality_status",
+                "label": "Supported CPM",
+                "missing_evidence_record_count": len(pricing_gaps),
+                "scope": (
+                    "matching_source_records" if matching_rows
+                    else "all_source_records"
+                ),
+                "explanation": (
+                    "The matching records do not have a supported positive CPM "
+                    "for planning."
+                ),
+                "evidence_needed": EVIDENCE_GAP_DETAILS[
+                    "cpm_quality_status"
+                ][1],
+            })
+        audience_gaps = [
+            row for row in core_rows
+            if not row.get("audience_data_available")
+            or row.get("audience_status") != "Verified"
+        ]
+        if audience_gaps:
+            evidence_gaps.append({
+                "field": "audience_metric",
+                "label": "Measured audience",
+                "missing_evidence_record_count": len(audience_gaps),
+                "scope": (
+                    "matching_source_records" if matching_rows
+                    else "all_source_records"
+                ),
+                "explanation": (
+                    "Audience reach cannot be reported from the supplied "
+                    "counts or unverified segments."
+                ),
+                "evidence_needed": (
+                    "A dated audience metric with geography and methodology; "
+                    "this is required to report reach, not a CPM-only allocation."
+                ),
+            })
+
+    return {
+        "source_records_evaluated": len(all_rows),
+        "matching_source_records": len(matching_rows),
+        "planning_eligible_matches": len(eligible_rows),
+        "records_excluded_from_planning": len(matching_rows) - len(eligible_rows),
+        "records_not_planning_eligible_in_source": sum(
+            not is_planning_eligible(row) for row in all_rows
+        ),
+        "records_with_known_filter_mismatch": len(mismatch_ids),
+        "records_with_missing_filter_evidence": len(missing_ids),
+        "filters_used": deepcopy(filters),
+        "evidence_gaps": evidence_gaps,
+        "counts_note": (
+            "Evidence-gap counts may overlap with source-value mismatches on "
+            "other fields. Source labels and supplied CPMs are not verified "
+            "claims; no filter was changed."
+        ),
+        "exclusion_diagnostics": (
+            property_diagnostics(filters) if not eligible_rows else []
+        ),
+    }
 
 
 def exploratory_limitations(record: dict[str, Any]) -> list[str]:
@@ -527,6 +850,106 @@ def sort_candidate_records(
     return sorted(items, key=value, reverse=descending)
 
 
+def demo_estimated_audience(
+    record: dict[str, Any], filters: dict[str, Any]
+) -> int:
+    audience = float(record["estimated_audience"])
+    geography = as_list(filters.get("geography"))
+    if "Top 8 metros" in geography:
+        audience *= float(record["metro_share"])
+
+    for field in ("gender", "age", "income"):
+        selected = as_list(filters.get(field))
+        if not selected:
+            continue
+        distribution = record[field]
+        selected_values = [
+            distribution.get(canonical_age(value) if field == "age" else value, 0)
+            for value in selected
+        ]
+        audience *= sum(selected_values) / 100
+    return max(0, round(audience))
+
+
+def demo_matching_records(
+    filters: dict[str, Any]
+) -> list[dict[str, Any]]:
+    rows = [
+        row for row in demo_records()
+        if matches_record(row, filters)
+    ]
+    for row in rows:
+        row["demo_estimated_audience"] = demo_estimated_audience(row, filters)
+    return rows
+
+
+def validate_demo_filters(raw_filters: Any) -> tuple[dict[str, Any], list[str]]:
+    if not isinstance(raw_filters, dict):
+        raise HTTPException(
+            status_code=422, detail="Demo campaign filters must be an object."
+        )
+
+    numeric_fields = {"cpm_min", "cpm_max", "floor_min", "floor_max"}
+    allowed_fields = {
+        "platform", "media_type", "environment", "geography", "categories",
+        "languages", "affinity", "affinities", "gender", "age", "income",
+        "video_quality_tier", "inventory_quality_tier", "cpm_quality_status",
+        "advertising_eligibility", "data_confidence",
+    } | numeric_fields
+    unsupported = set(raw_filters) - allowed_fields
+    if unsupported:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported demo filters: {', '.join(sorted(unsupported))}.",
+        )
+
+    numeric_filters = {}
+    for field in numeric_fields.intersection(raw_filters):
+        try:
+            value = float(raw_filters[field])
+        except (TypeError, ValueError) as error:
+            raise HTTPException(
+                status_code=422, detail=f"{field} must be a number."
+            ) from error
+        if not math.isfinite(value) or value < 0:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{field} must be a finite non-negative number.",
+            )
+        numeric_filters[field] = value
+
+    categorical_filters = {
+        field: value
+        for field, value in raw_filters.items()
+        if field not in numeric_fields
+    }
+    validated, warnings = validate_filters(categorical_filters, demo_options())
+    if warnings:
+        raise HTTPException(status_code=422, detail=warnings)
+    return {**validated, **numeric_filters}, []
+
+
+def demo_property_diagnostics(
+    filters: dict[str, Any]
+) -> list[dict[str, Any]]:
+    diagnostics = []
+    for row in demo_records():
+        reasons = []
+        for field, selected in filters.items():
+            if not matches_record(row, {field: selected}):
+                reasons.append(
+                    f"This fictional record does not match the selected "
+                    f"{field.replace('_', ' ')} value."
+                )
+        diagnostics.append({
+            "id": row["id"],
+            "property_name": row["property_name"],
+            "planning_eligible": is_planning_eligible(row),
+            "reasons": reasons,
+        })
+    return diagnostics
+
+
 @app.on_event("startup")
 def startup():
     if not OUT.exists():
@@ -592,6 +1015,17 @@ def options():
     return result
 
 
+@app.get("/api/demo/options")
+def demo_options():
+    result = options()
+    result["affinities"] = sorted({
+        affinity
+        for row in demo_records()
+        for affinity in row["affinities"]
+    })
+    return result
+
+
 @app.get("/api/candidates")
 def candidates(
     request: Request,
@@ -636,6 +1070,82 @@ def candidates(
             "matches or buying recommendations. Audience, taxonomy, premium "
             "status, advertising eligibility, and pricing may be unverified. "
             "Campaign filters have not been relaxed."
+        ),
+        "items": items,
+    }
+
+
+@app.get("/api/demo/inventory")
+def demo_inventory(
+    request: Request,
+    sort_by: Literal[
+        "property_name", "inventory_type", "cpm", "floor",
+        "estimated_audience",
+    ] = "property_name",
+    sort_direction: Literal["asc", "desc"] = "asc",
+):
+    filters = candidate_filter_context(request)
+    all_rows = demo_records()
+    items = demo_matching_records(filters)
+    sort_fields = {
+        "property_name": "property_name",
+        "inventory_type": "type",
+        "cpm": "cpm_inr",
+        "floor": "floor_cpm_inr",
+        "estimated_audience": "demo_estimated_audience",
+    }
+    sort_field = sort_fields[sort_by]
+    if sort_by in ("cpm", "floor", "estimated_audience"):
+        present = [row for row in items if row.get(sort_field) is not None]
+        missing = [row for row in items if row.get(sort_field) is None]
+        present.sort(
+            key=lambda row: row[sort_field],
+            reverse=sort_direction == "desc",
+        )
+        items = present + missing
+    else:
+        items.sort(
+            key=lambda row: str(row.get(sort_field, "")).casefold(),
+            reverse=sort_direction == "desc",
+        )
+
+    eligible = [row for row in items if is_planning_eligible(row)]
+    return {
+        "mode": "synthetic_demo_inventory",
+        "demo_mode": True,
+        "demo_label": DEMO_LABEL,
+        "demo_limitations": DEMO_LIMITATIONS,
+        "count": len(items),
+        "demo_match_count": len(items),
+        "demo_record_count": len(all_rows),
+        "source_record_count": len(all_rows),
+        "canonical_property_count": len({
+            row["canonical_property_id"] for row in all_rows
+        }),
+        "planning_eligible_count": len(eligible),
+        "average_cpm": round(
+            sum(row["cpm_inr"] for row in eligible) / len(eligible), 2
+        ) if eligible else None,
+        "estimated_unique_reach": None,
+        "reach_type": "Unavailable",
+        "overlap_warning": (
+            "Unique reach is not estimated; overlap between demo audiences is "
+            "unknown."
+        ),
+        "filters_used": filters,
+        "filters": filters,
+        "sort_by": sort_by,
+        "sort_direction": sort_direction,
+        "no_match_explanation": (
+            [
+                "No fictional demo records satisfy every selected constraint. "
+                "The filters were not relaxed."
+            ] if not items else []
+        ),
+        "warning": (
+            "Synthetic demo data only. Assumed audience, demographic, taxonomy, "
+            "pricing, quality, and eligibility values are fictional; they are "
+            "not actual publisher metrics or buying recommendations."
         ),
         "items": items,
     }
@@ -757,6 +1267,9 @@ def inventory(
         "no_match_explanation": (
             no_match_explanation(filters) if not rows else []
         ),
+        "zero_results": zero_results_summary(
+            all_rows, rows, eligible_rows, filters
+        ),
         "items": rows,
     }
 
@@ -811,6 +1324,45 @@ def export():
                 "attachment; filename=spendoptix_inventory.csv"
         },
     )
+
+
+@app.get("/api/demo/export")
+def demo_export(request: Request):
+    filters = candidate_filter_context(request)
+    rows = demo_matching_records(filters)
+    fields = [
+        "demo_mode", "demo_label", "id", "property_name", "type", "platform",
+        "media_type", "environment", "geography", "categories", "languages",
+        "affinities", "cpm_inr", "cpm_quality_status", "cpm_methodology",
+        "floor_cpm_inr", "floor_cpm_quality_status", "estimated_audience",
+        "demo_estimated_audience", "metro_share", "gender", "age", "income",
+        "video_quality_tier", "advertising_eligibility",
+        "advertising_eligibility_reason", "audience_overlap_status",
+        "demo_limitations", "field_provenance",
+    ]
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=fields)
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({
+            field: (
+                json.dumps(row.get(field), ensure_ascii=False)
+                if isinstance(row.get(field), (dict, list))
+                else row.get(field)
+            )
+            for field in fields
+        })
+
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition":
+                "attachment; filename=spendoptix_synthetic_demo_inventory.csv"
+        },
+    )
+
+
 from .ai import (
     ConfiguredAIProvider,
     MockAIProvider,
@@ -823,6 +1375,33 @@ from .ai import (
 _ai_provider = create_ai_provider()
 
 
+def normalize_demo_intent(brief: str, filters: dict[str, Any]) -> tuple[
+    dict[str, Any], list[str]
+]:
+    normalized = deepcopy(filters)
+    text = brief.casefold()
+    asks_ott = "ott" in text or "streaming" in text
+    asks_ctv = "ctv" in text or "connected tv" in text
+    if asks_ott and asks_ctv and (
+        "environment" in text or "inventory" in text
+    ):
+        normalized["environment"] = ["OTT", "CTV"]
+        platforms = as_list(normalized.get("platform"))
+        platforms = [
+            platform for platform in platforms
+            if platform != "CTV/Smart TV"
+        ]
+        if platforms:
+            normalized["platform"] = platforms
+        else:
+            normalized.pop("platform", None)
+        return normalized, [
+            "OTT and CTV were interpreted as inventory environments, not "
+            "device platforms; review this assumption before applying."
+        ]
+    return normalized, []
+
+
 @app.post("/api/ai/parse")
 def ai_parse(payload: dict[str, Any]):
     brief = str(payload.get("brief", "")).strip()
@@ -833,15 +1412,21 @@ def ai_parse(payload: dict[str, Any]):
     if len(brief) > 3000:
         return {"error": "Campaign brief must be 3000 characters or fewer."}
 
-    provider_result = _ai_provider.interpret(brief, options())
+    target_options = demo_options() if payload.get("scope") == "demo" else options()
+    provider_result = _ai_provider.interpret(brief, target_options)
+    scope_assumptions = []
+    if payload.get("scope") == "demo":
+        provider_result["filters"], scope_assumptions = normalize_demo_intent(
+            brief, provider_result["filters"]
+        )
     validated, warnings = validate_filters(
-        provider_result["filters"], options()
+        provider_result["filters"], target_options
     )
 
     return {
         "provider": provider_result["provider"],
         "filters": validated,
-        "assumptions": provider_result["assumptions"],
+        "assumptions": provider_result["assumptions"] + scope_assumptions,
         "warnings": provider_result.get("warnings", []) + warnings,
         "planning_context": extract_planning_context(brief),
         "requires_review": True,
@@ -925,6 +1510,36 @@ def ai_analyze(payload: dict[str, Any]):
         },
         "limitations": limitations,
         "property_diagnostics": property_diagnostics(backend_filters),
+    }
+
+
+@app.post("/api/demo/analyze")
+def demo_analyze(payload: dict[str, Any]):
+    filters, warnings = validate_demo_filters(payload.get("filters", {}))
+    rows = demo_matching_records(filters)
+    eligible = [row for row in rows if is_planning_eligible(row)]
+    return {
+        "mode": "synthetic_demo_analysis",
+        "demo_mode": True,
+        "demo_label": DEMO_LABEL,
+        "match_count": len(rows),
+        "planning_eligible_count": len(eligible),
+        "matching_properties": [row["property_name"] for row in rows],
+        "insight": (
+            f"{len(rows)} fictional demo records match the selected filters; "
+            f"{len(eligible)} satisfy the demo-only planning assumptions. "
+            "These results are not actual inventory recommendations."
+        ),
+        "filters": filters,
+        "warnings": warnings,
+        "reach_type": "Unavailable",
+        "audience_method": (
+            "Synthetic per-record assumptions only; unique reach is not estimated."
+        ),
+        "limitations": DEMO_LIMITATIONS,
+        "property_diagnostics": (
+            demo_property_diagnostics(filters) if not rows else []
+        ),
     }
 
 
@@ -1039,6 +1654,7 @@ def ai_plan(payload: dict[str, Any]):
             "warnings": warnings,
         }
 
+
     total_impressions = sum(
         item["estimated_impressions"] for item in allocations
     )
@@ -1070,6 +1686,100 @@ def ai_plan(payload: dict[str, Any]):
         "impressions_note": (
             "Impressions are estimated as allocated budget divided by rate-card "
             "CPM, multiplied by 1,000. Actual delivery may differ."
+        ),
+        "filters": filters,
+        "warnings": warnings,
+    }
+@app.post("/api/demo/plan")
+def demo_plan(payload: dict[str, Any]):
+    try:
+        budget = float(payload.get("budget_inr", 0))
+    except (TypeError, ValueError):
+        return {"error": "Enter a valid campaign budget."}
+    if not math.isfinite(budget) or not 0 < budget <= 1_000_000_000:
+        return {
+            "error": "Budget must be greater than zero and at most ₹100 crore."
+        }
+    budget = round(budget, 2)
+
+    filters, warnings = validate_demo_filters(payload.get("filters", {}))
+    matching_rows = demo_matching_records(filters)
+    rows = [
+        row for row in matching_rows
+        if is_planning_eligible(row)
+    ]
+    if not rows:
+        return {
+            "mode": "synthetic_demo_plan",
+            "demo_mode": True,
+            "demo_label": DEMO_LABEL,
+            "budget_inr": budget,
+            "total_budget_inr": budget,
+            "match_count": 0,
+            "matching_source_records": len(matching_rows),
+            "planning_eligible_count": 0,
+            "allocations": [],
+            "total_allocated_inr": 0.0,
+            "total_estimated_impressions": 0,
+            "estimated_unique_reach": None,
+            "gross_eligible_audience": None,
+            "reach_note": (
+                "No fictional demo record matches every selected constraint "
+                "and the demo-only planning assumptions. Your filters were not "
+                "relaxed and the budget was not allocated."
+            ),
+            "filters": filters,
+            "warnings": warnings,
+            "property_diagnostics": demo_property_diagnostics(filters),
+        }
+
+    budget_cents = round(budget * 100)
+    base_cents, remainder_cents = divmod(budget_cents, len(rows))
+    allocations = []
+    for index, row in enumerate(rows):
+        allocation = (
+            base_cents + (1 if index < remainder_cents else 0)
+        ) / 100
+        cpm = float(row["cpm_inr"])
+        allocations.append({
+            "property_name": row["property_name"],
+            "cpm_inr": round(cpm, 2),
+            "cpm_status": "Synthetic assumption",
+            "budget_allocation_inr": allocation,
+            "estimated_impressions": round(allocation / cpm * 1000),
+            "demo_estimated_audience": row["demo_estimated_audience"],
+            "audience_status": "Synthetic assumption",
+        })
+
+    return {
+        "mode": "synthetic_demo_plan",
+        "demo_mode": True,
+        "demo_label": DEMO_LABEL,
+        "budget_inr": budget,
+        "total_budget_inr": budget,
+        "match_count": len(allocations),
+        "matching_source_records": len(matching_rows),
+        "planning_eligible_count": len(rows),
+        "allocation_method": (
+            "Equal budget allocation across matching synthetic demo records."
+        ),
+        "allocations": allocations,
+        "total_allocated_inr": round(
+            sum(item["budget_allocation_inr"] for item in allocations), 2
+        ),
+        "total_estimated_impressions": sum(
+            item["estimated_impressions"] for item in allocations
+        ),
+        "estimated_unique_reach": None,
+        "gross_eligible_audience": None,
+        "reach_note": (
+            "Unique reach is unavailable because audience overlap is unmeasured; "
+            "all audience and impression values are synthetic assumptions."
+        ),
+        "impressions_note": (
+            "Illustrative impressions equal allocated budget divided by the "
+            "synthetic CPM assumption, multiplied by 1,000. Actual delivery "
+            "cannot be inferred."
         ),
         "filters": filters,
         "warnings": warnings,
